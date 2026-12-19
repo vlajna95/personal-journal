@@ -8,6 +8,7 @@ import wx
 import wx.adv
 from cryptography.fernet import Fernet
 
+import attachments_ui
 import database
 import i18n
 import settings
@@ -80,6 +81,8 @@ ID_MANAGE_DIARIES = wx.NewIdRef()
 ID_TAB_NOTES      = wx.NewIdRef()
 ID_TAB_ALARMS     = wx.NewIdRef()
 ID_TAB_DIARY      = wx.NewIdRef()
+ID_ATTACHMENTS    = wx.NewIdRef()
+ID_ONEDRIVE_SIGNOUT = wx.NewIdRef()
 HOTKEY_SNOOZE = wx.NewIdRef()
 HOTKEY_STOP   = wx.NewIdRef()
 
@@ -92,6 +95,7 @@ SHORTCUT_DEFS = [
     ("new_diary",      "menu.new_diary",      ID_NEW_DIARY,      "Ctrl+D"),
     ("goto_date",      "menu.goto_date",      ID_GOTO_DATE,      "Ctrl+G"),
     ("manage_diaries", "menu.manage_diaries", ID_MANAGE_DIARIES, "Ctrl+Shift+D"),
+    ("attachments",    "menu.attachments",    ID_ATTACHMENTS,    "Ctrl+Shift+A"),
     ("export",         "menu.export",         ID_EXPORT,         "Ctrl+E"),
     ("backup",         "menu.backup",         ID_BACKUP,         "Ctrl+Shift+B"),
     ("tray",           "menu.tray",           ID_TRAY,           "Alt+Shift+F4"),
@@ -244,6 +248,12 @@ class MainFrame(wx.Frame):
         diaries_menu.Append(ID_GOTO_DATE,      self._menu_label("menu.goto_date",      "goto_date",      "Ctrl+G"),        t("menu.goto_date_help"))
         menubar.Append(diaries_menu, t("menu.diaries"))
 
+        # OneDrive ──────────────────────────────────────────────────────
+        onedrive_menu = wx.Menu()
+        onedrive_menu.Append(ID_ATTACHMENTS, self._menu_label("menu.attachments", "attachments", "Ctrl+Shift+A"), t("menu.attachments_help"))
+        onedrive_menu.Append(ID_ONEDRIVE_SIGNOUT, t("menu.onedrive_signout"), t("menu.onedrive_signout_help"))
+        menubar.Append(onedrive_menu, t("menu.onedrive"))
+
         # Language ──────────────────────────────────────────────────────
         menubar.Append(self._create_language_menu(), t("menu.language"))
 
@@ -263,6 +273,8 @@ class MainFrame(wx.Frame):
         self.Bind(wx.EVT_MENU, self._on_new_diary_menu,        id=ID_NEW_DIARY)
         self.Bind(wx.EVT_MENU, self._on_goto_date_menu,        id=ID_GOTO_DATE)
         self.Bind(wx.EVT_MENU, self._on_manage_diaries_menu,   id=ID_MANAGE_DIARIES)
+        self.Bind(wx.EVT_MENU, lambda e: self._open_attachments(), id=ID_ATTACHMENTS)
+        self.Bind(wx.EVT_MENU, self._on_onedrive_signout,      id=ID_ONEDRIVE_SIGNOUT)
         self.Bind(wx.EVT_MENU, lambda e: self._notebook.SetSelection(0), id=ID_TAB_NOTES)
         self.Bind(wx.EVT_MENU, lambda e: self._notebook.SetSelection(1), id=ID_TAB_ALARMS)
         self.Bind(wx.EVT_MENU, lambda e: self._notebook.SetSelection(2), id=ID_TAB_DIARY)
@@ -385,6 +397,7 @@ class MainFrame(wx.Frame):
         self._notes_list.SetName(t("frame.accessible_notes"))
         self._notes_list.InsertColumn(0, t("frame.col_subject"), width=260)
         self._notes_list.InsertColumn(1, t("frame.col_time"), width=120)
+        self._notes_list.InsertColumn(2, t("frame.col_attachments"), width=100)
         right_sizer.Add(self._notes_list, 1, wx.EXPAND | wx.ALL, 6)
         preview_lbl = wx.StaticText(right_panel, label=t("frame.label_content"))
         right_sizer.Add(preview_lbl, 0, wx.LEFT | wx.RIGHT, 6)
@@ -444,6 +457,16 @@ class MainFrame(wx.Frame):
         self._diary_goto_btn.SetName(t("diary.btn_goto_date"))
         self._diary_goto_btn.SetToolTip(t("diary.btn_goto_date_tip"))
 
+        self._diary_attach_btn = wx.Button(parent, label=t("diary.btn_attachments", n=0),
+                                           style=wx.BU_EXACTFIT)
+        self._diary_attach_btn.SetToolTip(t("diary.btn_attachments_tip"))
+        self._diary_attach_btn.Disable()
+
+        # Bottom-left cell: go-to-date + attachments buttons
+        bottom_left = wx.BoxSizer(wx.HORIZONTAL)
+        bottom_left.Add(self._diary_goto_btn,   0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 4)
+        bottom_left.Add(self._diary_attach_btn, 0, wx.ALIGN_CENTER_VERTICAL)
+
         selector_lbl = wx.StaticText(parent, label=t("diary.label_selector"))
         self._diary_choice = wx.Choice(parent, choices=[])
         self._diary_choice.SetName(t("diary.accessible_selector"))
@@ -461,14 +484,14 @@ class MainFrame(wx.Frame):
         # GridBagSizer: 3 rows × 2 columns
         #   row 0: labels (fixed height)
         #   row 1: tree | diary text (growable — takes the bulk of the height)
-        #   row 2: goto btn | selector + choice + manage (fixed height)
+        #   row 2: goto + attachments btns | selector + choice + manage (fixed height)
         #   col 0 : 1/3 width   col 1 : 2/3 width
         gbs = wx.GridBagSizer(vgap=0, hgap=0)
         gbs.Add(tree_lbl,              (0, 0), flag=wx.LEFT | wx.TOP,                   border=6)
         gbs.Add(entry_lbl,             (0, 1), flag=wx.LEFT | wx.TOP,                   border=6)
         gbs.Add(self._diary_tree,      (1, 0), flag=wx.EXPAND | wx.ALL,                 border=6)
         gbs.Add(self._diary_text,      (1, 1), flag=wx.EXPAND | wx.ALL,                 border=6)
-        gbs.Add(self._diary_goto_btn,  (2, 0), flag=wx.ALIGN_CENTER_VERTICAL | wx.ALL,  border=6)
+        gbs.Add(bottom_left,           (2, 0), flag=wx.ALIGN_CENTER_VERTICAL | wx.ALL,  border=6)
         gbs.Add(bottom_right,          (2, 1), flag=wx.EXPAND | wx.ALIGN_CENTER_VERTICAL | wx.ALL, border=6)
 
         gbs.AddGrowableRow(1)          # row 1 expands vertically
@@ -479,6 +502,7 @@ class MainFrame(wx.Frame):
         self._diary_tree.Bind(wx.EVT_TREE_SEL_CHANGED, self._on_diary_tree_selected)
         self._diary_text.Bind(wx.EVT_TEXT, self._on_diary_text_changed)
         self._diary_goto_btn.Bind(wx.EVT_BUTTON, self._on_diary_goto_date)
+        self._diary_attach_btn.Bind(wx.EVT_BUTTON, lambda e: self._open_diary_attachments())
         self._diary_choice.Bind(wx.EVT_CHOICE, self._on_diary_choice_changed)
         self._manage_diaries_btn.Bind(wx.EVT_BUTTON, self._on_manage_diaries)
 
@@ -511,6 +535,7 @@ class MainFrame(wx.Frame):
         """Wipe the fernet key and all sensitive data; show the lock screen."""
         self._flush_diary_autosave()  # must be before clearing _fernet
         self._fernet = None
+        attachments_ui.end_session()
         self._dates = []
         self._notes = []
         self._alarms = []
@@ -522,6 +547,7 @@ class MainFrame(wx.Frame):
         self._diary_text.ChangeValue("")
         self._diary_text.Disable()
         self._diary_date = None
+        self._update_diary_attach_btn()
         self._diaries = []
         self._current_diary_id = 1
         self._diary_choice.Clear()
@@ -764,6 +790,7 @@ class MainFrame(wx.Frame):
         self._diary_date = None
         self._diary_text.ChangeValue("")
         self._diary_text.Disable()
+        self._update_diary_attach_btn()
 
         if self._fernet is None:
             return
@@ -846,6 +873,18 @@ class MainFrame(wx.Frame):
         self._diary_text.ChangeValue(content)  # ChangeValue does not fire EVT_TEXT
         self._diary_text.Enable()
         self._diary_text.SetInsertionPointEnd()
+        self._update_diary_attach_btn()
+
+    def _update_diary_attach_btn(self):
+        """Show the attachment count of the selected day; disable when no day is selected."""
+        n = 0
+        if self._diary_date and self._fernet:
+            n = database.count_attachments(
+                "diary", database.diary_owner_key(self._current_diary_id, self._diary_date)
+            )
+        self._diary_attach_btn.SetLabel(t("diary.btn_attachments", n=n))
+        self._diary_attach_btn.Enable(bool(self._diary_date and self._fernet))
+        self._diary_attach_btn.GetParent().Layout()
 
     def _flush_diary_autosave(self):
         """Immediately write any pending diary change to the database."""
@@ -871,6 +910,7 @@ class MainFrame(wx.Frame):
             self._diary_date = None
             self._diary_text.ChangeValue("")
             self._diary_text.Disable()
+            self._update_diary_attach_btn()
         else:
             self._load_diary_entry(iso_date)
 
@@ -963,6 +1003,8 @@ class MainFrame(wx.Frame):
             except ValueError:
                 time_str = note["created_at"]
             self._notes_list.SetItem(idx, 1, time_str)
+            n_att = database.count_attachments("note", database.note_owner_key(note["id"]))
+            self._notes_list.SetItem(idx, 2, str(n_att) if n_att else "")
 
     def _update_statusbar_count(self):
         self.SetStatusText(t("frame.status_count", n=len(self._dates)), 0)
@@ -986,6 +1028,7 @@ class MainFrame(wx.Frame):
         self._alarm_timer.Stop()
         self._flush_diary_autosave()
         self._diary_autosave_timer.Stop()
+        attachments_ui.end_session()
         self.UnregisterHotKey(HOTKEY_SNOOZE)
         self.UnregisterHotKey(HOTKEY_STOP)
         if self._tray_icon:
@@ -1020,8 +1063,13 @@ class MainFrame(wx.Frame):
             )
         menu = wx.Menu()
         edit_item   = menu.Append(wx.ID_ANY, t("note.ctx_edit")   + "\tCtrl+E")
+        attach_item = menu.Append(
+            wx.ID_ANY,
+            t("note.ctx_attachments") + "\t" + shortcuts.load_shortcut("attachments", "Ctrl+Shift+A"),
+        )
         delete_item = menu.Append(wx.ID_ANY, t("note.ctx_delete") + "\tDel")
         menu.Bind(wx.EVT_MENU, lambda e: self._edit_selected_note(),   edit_item)
+        menu.Bind(wx.EVT_MENU, lambda e: self._open_note_attachments(), attach_item)
         menu.Bind(wx.EVT_MENU, lambda e: self._delete_selected_note(), delete_item)
         self._notes_list.PopupMenu(menu, self._notes_list.ScreenToClient(pos))
         menu.Destroy()
@@ -1137,11 +1185,95 @@ class MainFrame(wx.Frame):
         )
         if dlg.ShowModal() == wx.ID_YES:
             iso_date = note["note_date"]
+            attachments = database.get_attachments(
+                "note", database.note_owner_key(note["id"]), self._fernet
+            )
+            attachments_ui.delete_remote_files(
+                self, self._fernet, attachments,
+                t("attach.delete_note_msg", n=len(attachments)),
+            )
             database.delete_note(note["id"])
             self._refresh_dates()
             if iso_date in self._dates:
                 self._select_date(iso_date)
         dlg.Destroy()
+
+    # ------------------------------------------------------------------
+    # Attachments (OneDrive)
+    # ------------------------------------------------------------------
+
+    def _open_attachments(self):
+        """Open the attachments of the selected note or diary day, by active tab."""
+        if self._fernet is None:
+            return
+        tab = self._notebook.GetSelection()
+        if tab == 0 and self._notes_list.GetFirstSelected() >= 0:
+            self._open_note_attachments()
+        elif tab == 2 and self._diary_date:
+            self._open_diary_attachments()
+        else:
+            wx.MessageBox(
+                t("attach.no_entry_msg"),
+                t("attach.no_entry_title"),
+                wx.OK | wx.ICON_INFORMATION,
+                self,
+            )
+
+    def _open_note_attachments(self):
+        if self._fernet is None:
+            return
+        idx = self._notes_list.GetFirstSelected()
+        if idx < 0:
+            return
+        note = self._notes[idx]
+        dlg = attachments_ui.AttachmentsDialog(
+            self, self._fernet,
+            owner_type="note",
+            owner_key=database.note_owner_key(note["id"]),
+            folder=note["note_date"],
+            title=t("attach.title_note", subject=note["subject"]),
+        )
+        dlg.ShowModal()
+        changed = dlg.changed
+        dlg.Destroy()
+        if changed:
+            self._select_date(note["note_date"])
+        if idx < self._notes_list.GetItemCount():
+            self._notes_list.Select(idx)
+            self._notes_list.Focus(idx)
+        self._notes_list.SetFocus()
+
+    def _open_diary_attachments(self):
+        if self._fernet is None or not self._diary_date:
+            return
+        self._flush_diary_autosave()
+        entry_date = self._diary_date
+        try:
+            date_str = format_date(datetime.strptime(entry_date, "%Y-%m-%d"), "%A, %B %d, %Y")
+        except ValueError:
+            date_str = entry_date
+        dlg = attachments_ui.AttachmentsDialog(
+            self, self._fernet,
+            owner_type="diary",
+            owner_key=database.diary_owner_key(self._current_diary_id, entry_date),
+            folder=entry_date,
+            title=t("attach.title_diary", date=date_str),
+        )
+        dlg.ShowModal()
+        dlg.Destroy()
+        self._update_diary_attach_btn()
+        self._diary_attach_btn.SetFocus()
+
+    def _on_onedrive_signout(self, _event):
+        if self._fernet is None:
+            return
+        attachments_ui.get_client(self._fernet).sign_out()
+        wx.MessageBox(
+            t("attach.signed_out_msg"),
+            t("attach.signed_out_title"),
+            wx.OK | wx.ICON_INFORMATION,
+            self,
+        )
 
     # ------------------------------------------------------------------
     # Event handlers — alarms list

@@ -57,6 +57,20 @@ All shortcuts listed below are the factory defaults. Every action can be reassig
 | Manage diaries | Ctrl+Shift+D |
 | Go to date | Ctrl+G |
 
+## OneDrive
+
+| Action | Shortcut |
+| --- | --- |
+| Attachments of the selected note or diary day | Ctrl+Shift+A |
+| Sign out of OneDrive | *(menu only)* |
+
+## Attachments dialog
+
+| Action | Key |
+| --- | --- |
+| Open the selected file | Enter |
+| Remove the selected file | Delete |
+
 ## In dialogs
 
 | Action | Key |

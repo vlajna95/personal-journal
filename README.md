@@ -10,6 +10,7 @@ A screen-reader accessible, password-protected personal journal for Windows.
 - **Multiple diaries** – create as many named diaries as you like, each with its own independent set of dated entries 
 - **Full-text search** – search across notes and diary entries simultaneously; jump straight to the result 
 - **Alarms** – set date/time reminders with an optional sound notification 
+- **Attachments on OneDrive** – attach audio recordings, documents or any other files to notes and diary days; they are stored in the "PersonalJournal" folder of your OneDrive 
 - **Export** – export notes or any diary to plain text or a formatted document 
 - **Customizable keyboard shortcuts** – reassign any menu action to the key combination you prefer 
 - **UI translated to different languages** – Catalan, English, Esperanto, Spanish, Basque, French, Italian, Norwegian Bokmål, Brazilian Portuguese, Romanian, Serbian, Swedish 

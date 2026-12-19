@@ -51,6 +51,20 @@ def _init_schema(conn: sqlite3.Connection) -> None:
         );
 
         CREATE INDEX IF NOT EXISTS idx_alarms_dt ON alarms (alarm_dt);
+
+        -- Files stored on OneDrive. owner_type is 'note' or 'diary';
+        -- owner_key is the note id, or '<diary_id>:<YYYY-MM-DD>'.
+        CREATE TABLE IF NOT EXISTS attachments (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_type TEXT    NOT NULL,
+            owner_key  TEXT    NOT NULL,
+            name       TEXT    NOT NULL,
+            item_id    TEXT    NOT NULL,
+            size       INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_attachments_owner ON attachments (owner_type, owner_key);
         """
     )
 
@@ -252,9 +266,13 @@ def update_note(note_id: int, subject: str, content: str, fernet: Fernet) -> Non
 
 
 def delete_note(note_id: int) -> None:
-    """Permanently remove the note with *note_id*."""
+    """Permanently remove the note with *note_id* and its attachment records."""
     with _connect() as conn:
         conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+        conn.execute(
+            "DELETE FROM attachments WHERE owner_type = 'note' AND owner_key = ?",
+            (str(note_id),),
+        )
         conn.commit()
 
 
@@ -363,13 +381,18 @@ def delete_alarm(alarm_id: int) -> None:
 # ---------------------------------------------------------------------------
 
 def get_diary_dates(diary_id: int) -> list[str]:
-    """Return all dates that have a diary entry for *diary_id*, oldest first."""
+    """Return all dates with a diary entry or attachments for *diary_id*, oldest first."""
+    prefix = f"{diary_id}:"
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT entry_date FROM diary WHERE diary_id = ? ORDER BY entry_date ASC",
-            (diary_id,),
+            "SELECT entry_date FROM diary WHERE diary_id = ? "
+            "UNION "
+            "SELECT substr(owner_key, ?) FROM attachments "
+            "WHERE owner_type = 'diary' AND substr(owner_key, 1, ?) = ? "
+            "ORDER BY 1 ASC",
+            (diary_id, len(prefix) + 1, len(prefix), prefix),
         ).fetchall()
-    return [row["entry_date"] for row in rows]
+    return [row[0] for row in rows]
 
 
 def get_diary_entry(entry_date: str, diary_id: int, fernet: Fernet) -> str:
@@ -565,9 +588,14 @@ def rename_diary(diary_id: int, name: str, fernet: Fernet) -> None:
 
 
 def delete_diary(diary_id: int) -> None:
-    """Delete a diary and all its entries."""
+    """Delete a diary, all its entries and their attachment records."""
+    prefix = f"{diary_id}:"
     with _connect() as conn:
         conn.execute("DELETE FROM diary WHERE diary_id = ?", (diary_id,))
+        conn.execute(
+            "DELETE FROM attachments WHERE owner_type = 'diary' AND substr(owner_key, 1, ?) = ?",
+            (len(prefix), prefix),
+        )
         conn.execute("DELETE FROM diaries WHERE id = ?", (diary_id,))
         conn.commit()
 
@@ -601,4 +629,108 @@ def save_diary_entry(entry_date: str, content: str, diary_id: int, fernet: Ferne
             "  updated_at = excluded.updated_at",
             (entry_date, diary_id, enc_content),
         )
+        conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# Meta values (small app-level settings that live in the database)
+# ---------------------------------------------------------------------------
+
+def get_meta(key: str) -> Optional[str]:
+    with _connect() as conn:
+        row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def set_meta(key: str, value: str) -> None:
+    with _connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
+        conn.commit()
+
+
+def delete_meta(key: str) -> None:
+    with _connect() as conn:
+        conn.execute("DELETE FROM meta WHERE key = ?", (key,))
+        conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# Attachments (files stored on OneDrive; only the reference lives here)
+# ---------------------------------------------------------------------------
+
+def note_owner_key(note_id: int) -> str:
+    return str(note_id)
+
+
+def diary_owner_key(diary_id: int, entry_date: str) -> str:
+    return f"{diary_id}:{entry_date}"
+
+
+def get_attachments(owner_type: str, owner_key: str, fernet: Fernet) -> list[dict]:
+    """Return the attachments of one note or diary entry, oldest first. Names are decrypted."""
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT id, name, item_id, size, created_at FROM attachments "
+            "WHERE owner_type = ? AND owner_key = ? ORDER BY id ASC",
+            (owner_type, owner_key),
+        ).fetchall()
+    result = []
+    for row in rows:
+        try:
+            name = crypto_utils.decrypt(fernet, row["name"])
+        except Exception:
+            name = "<decryption error>"
+        result.append({
+            "id":         row["id"],
+            "name":       name,
+            "item_id":    row["item_id"],
+            "size":       row["size"],
+            "created_at": row["created_at"],
+        })
+    return result
+
+
+def get_diary_attachments(diary_id: int, fernet: Fernet) -> list[dict]:
+    """Return every attachment of every entry in *diary_id*."""
+    prefix = f"{diary_id}:"
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT owner_key FROM attachments "
+            "WHERE owner_type = 'diary' AND substr(owner_key, 1, ?) = ? "
+            "GROUP BY owner_key",
+            (len(prefix), prefix),
+        ).fetchall()
+    result: list[dict] = []
+    for row in rows:
+        result.extend(get_attachments("diary", row["owner_key"], fernet))
+    return result
+
+
+def count_attachments(owner_type: str, owner_key: str) -> int:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS n FROM attachments WHERE owner_type = ? AND owner_key = ?",
+            (owner_type, owner_key),
+        ).fetchone()
+    return row["n"] if row else 0
+
+
+def add_attachment(
+    owner_type: str, owner_key: str, name: str, item_id: str, size: int, fernet: Fernet
+) -> int:
+    """Record an uploaded file. The file name is stored encrypted. Returns the new row id."""
+    enc_name = crypto_utils.encrypt(fernet, name)
+    with _connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO attachments (owner_type, owner_key, name, item_id, size) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (owner_type, owner_key, enc_name, item_id, size),
+        )
+        conn.commit()
+        return cur.lastrowid
+
+
+def delete_attachment(attachment_id: int) -> None:
+    with _connect() as conn:
+        conn.execute("DELETE FROM attachments WHERE id = ?", (attachment_id,))
         conn.commit()

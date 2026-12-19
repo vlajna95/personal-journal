@@ -102,6 +102,29 @@ Press **Ctrl+Shift+D** (or *Diaries → Manage diaries*) to open the diary manag
 
 Press **Ctrl+D** (or *Diaries → New diary*) to create a new diary without opening the manager.
 
+## Attachments (OneDrive)
+
+Any note or diary day can have files attached to it – voice recordings, PDFs, photos, documents of any kind. Attachments are optional and are stored in your OneDrive, in a folder called **PersonalJournal**, with one subfolder per date (for example `PersonalJournal/2026-12-19`). The journal itself only keeps the file name (encrypted) and a reference to the file.
+
+To open the attachments of an entry:
+
+- **Note** – select the note and press **Ctrl+Shift+A**, or choose *Attachments…* from its context menu. The *Attachments* column of the notes list shows how many files each note has.
+- **Diary** – select a day and press **Ctrl+Shift+A**, or use the *Attachments (n)…* button below the day tree.
+
+The *Attachments* dialog lists the files with their size and the time they were added:
+
+- **Add files…** – choose one or more files to upload. If a file with the same name already exists for that date, OneDrive keeps both and renames the new one.
+- **Open** (or **Enter**) – download the file and open it in its default program. The downloaded copy is deleted when you lock or close the journal.
+- **Save as…** – download a copy to a folder of your choice.
+- **Remove** (or **Delete**) – remove the file from the entry and move it to the OneDrive recycle bin.
+
+The first time you use attachments, your web browser opens so you can sign in to your Microsoft account and allow access to your files. The sign-in is remembered, encrypted inside the journal. To forget it, choose *OneDrive → Sign out of OneDrive*.
+
+When you delete a note or a diary that has attachments, you are asked whether to delete its files from OneDrive too. Answer **No** to keep them in OneDrive.
+
+{: .warning }
+Files in OneDrive are **not** encrypted by Personal Journal – they are protected only by your Microsoft account. Anyone with access to your OneDrive can open them.
+
 ## Search
 
 Press **Ctrl+F** or **F3** (or *File → Search*) to open the search dialog. Type any word or phrase and press **Enter**. Results from both notes and diary entries are shown together.

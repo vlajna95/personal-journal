@@ -3,8 +3,8 @@
 # For use with PyInstaller’s --version-file option
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 2026, 613),
-    prodvers=(1, 0, 2026, 613, 0),
+    filevers=(1, 1, 2026, 1219),
+    prodvers=(1, 1, 2026, 1219, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x4,
@@ -19,12 +19,12 @@ VSVersionInfo(
         [
           StringStruct('CompanyName', 'Danijela Popović'),
           StringStruct('FileDescription', 'DP PersonalJournal'),
-          StringStruct('FileVersion', '1.0.2026.613'),
+          StringStruct('FileVersion', '1.1.2026.1219'),
           StringStruct('InternalName', 'PersonalJournal'),
           StringStruct('LegalCopyright', '© 2026 and forever – Danijela Popović'),
           StringStruct('OriginalFilename', 'PersonalJournal.exe'),
           StringStruct('ProductName', 'DP PersonalJournal'),
-          StringStruct('ProductVersion', '1.0.2026.613')
+          StringStruct('ProductVersion', '1.1.2026.1219')
         ]
       )
     ]),

@@ -6,7 +6,7 @@ Unicode True
 
 !define APPNAME      "DP PersonalJournal"
 !define APPNAME_SAFE "PersonalJournal"
-!define VERSION      "1.0.2026.613"
+!define VERSION      "1.1.2026.1219"
 !define PUBLISHER    "Danijela Popović"
 !define REGKEY       "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME_SAFE}"
 !define DIST         "dist\PersonalJournal"

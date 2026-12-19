@@ -11,6 +11,7 @@ from typing import Optional
 import wx
 import wx.adv
 
+import attachments_ui
 import database
 import i18n
 import settings
@@ -1241,6 +1242,13 @@ class SearchDialog(wx.Dialog):
             wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING,
         )
         if dlg.ShowModal() == wx.ID_YES:
+            attachments = database.get_attachments(
+                "note", database.note_owner_key(result["id"]), self._fernet
+            )
+            attachments_ui.delete_remote_files(
+                self, self._fernet, attachments,
+                t("attach.delete_note_msg", n=len(attachments)),
+            )
             database.delete_note(result["id"])
             self._run_search()
         dlg.Destroy()
@@ -1526,6 +1534,11 @@ class ManageDiariesDialog(wx.Dialog):
             wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING, self,
         )
         if confirm == wx.YES:
+            attachments = database.get_diary_attachments(diary["id"], self._fernet)
+            attachments_ui.delete_remote_files(
+                self, self._fernet, attachments,
+                t("attach.delete_diary_msg", n=len(attachments)),
+            )
             database.delete_diary(diary["id"])
             self._diaries.pop(idx)
             self._populate_list()
